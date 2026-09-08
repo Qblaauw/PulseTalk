@@ -33,6 +33,34 @@ fn actual_worker_protocol_without_capture_or_model_download() {
     assert_eq!(response(&mut output)["error"]["code"], "frame_too_large");
     writeln!(input,"{}",json!({"v":1,"id":"disabled","op":"recordings.start","args":{"microphone":false,"systemAudio":false}})).unwrap();
     assert_eq!(response(&mut output)["error"]["code"], "invalid_args");
+    writeln!(
+        input,
+        "{}",
+        json!({"v":1,"id":"dictation-list","op":"dictation.history.list","args":{}})
+    )
+    .unwrap();
+    assert_eq!(response(&mut output)["result"]["history"], json!([]));
+    writeln!(
+        input,
+        "{}",
+        json!({"v":1,"id":"dictation-hold","op":"dictation.hold","args":{}})
+    )
+    .unwrap();
+    assert_eq!(
+        response(&mut output)["error"]["code"],
+        if cfg!(target_os = "windows") {
+            "model_not_loaded"
+        } else {
+            "unsupported"
+        }
+    );
+    writeln!(
+        input,
+        "{}",
+        json!({"v":1,"id":"dictation-cancel","op":"dictation.cancel","args":{}})
+    )
+    .unwrap();
+    assert_eq!(response(&mut output)["result"]["cancelled"], true);
     for (id, op, args) in [
         ("a", "hello", json!({})),
         ("b", "recordings.list", json!({})),

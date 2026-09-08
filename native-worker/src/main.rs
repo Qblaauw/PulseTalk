@@ -1,5 +1,6 @@
 pub mod audio_processing;
 mod capture;
+mod dictation;
 mod journal;
 #[path = "../../frontend/src-tauri/src/parakeet_engine/model.rs"]
 mod model;
@@ -36,6 +37,7 @@ struct State {
     busy: Arc<AtomicBool>,
     jobs: Vec<std::thread::JoinHandle<()>>,
     recovered_recordings: usize,
+    dictation: Arc<dictation::Control>,
 }
 impl State {
     fn refresh(&mut self) {
@@ -52,17 +54,26 @@ impl State {
     }
     fn status(&self) -> Value {
         json!({"name":"pulse-talk-worker","version":env!("CARGO_PKG_VERSION"),"protocolVersion":1,
-            "capabilities":{"microphone":true,"systemAudio":cfg!(target_os="windows"),"dictationDelivery":false,"parakeet":true},
+            "capabilities":{"microphone":true,"systemAudio":cfg!(target_os="windows"),"dictationDelivery":cfg!(target_os="windows"),"parakeet":true},
             "recording":self.active.is_some(),"activeRecordingId":self.active.as_ref().map(|a|&a.id),
             "modelLoaded":self.loaded.load(Ordering::SeqCst),"inferenceBusy":self.busy.load(Ordering::SeqCst),
             "dataDir":self.store.root,"maxRecordingSeconds":null,"lastCaptureError":self.last_capture_error,
             "activeCapture":self.active.as_ref().map(|a|a.status()),"recoveredRecordings":self.recovered_recordings,
-            "lastRecording":self.last_recording})
+            "lastRecording":self.last_recording,"dictationActive":self.dictation.active.load(Ordering::SeqCst),"dictationPhase":self.dictation.phase()})
     }
     fn dispatch(&mut self, req: &Request) -> Result<Value, Failure> {
         self.refresh();
         match req.op.as_str() {
             "hello" | "status" => Ok(self.status()),
+            "dictation.history.list" => dictation::list(&self.store),
+            "dictation.history.get" => Ok(json!(dictation::get(
+                &self.store,
+                protocol::text(&req.args, "id")?
+            )?)),
+            "dictation.cancel" => {
+                self.dictation.cancel.store(true, Ordering::SeqCst);
+                Ok(json!({"cancelled":true}))
+            }
             "recordings.list" => {
                 let recordings = self
                     .store
@@ -90,6 +101,12 @@ impl State {
                 Ok(json!({"path":path}))
             }
             "recordings.start" => {
+                if self.dictation.active.load(Ordering::SeqCst) {
+                    return Err(Failure::new(
+                        "busy",
+                        "Finish dictation before starting a recording",
+                    ));
+                }
                 if self.active.is_some() {
                     return Err(Failure::new(
                         "already_recording",
@@ -167,6 +184,7 @@ impl State {
                 Ok(json!({"deleted":true}))
             }
             "shutdown" => {
+                self.dictation.cancel.store(true, Ordering::SeqCst);
                 if let Some(active) = self.active.take() {
                     let record = active.stop()?;
                     self.last_capture_error = record.error.as_ref().map(|e| e.message.clone());
@@ -266,6 +284,62 @@ impl State {
             protocol::respond(&output, json!(req.id), result);
         }));
     }
+    fn start_dictation(&mut self, req: Request, output: Output) {
+        self.refresh();
+        let error = if self.active.is_some() {
+            Some(Failure::new(
+                "busy",
+                "Stop the meeting recording before dictation",
+            ))
+        } else if !cfg!(target_os = "windows") {
+            Some(Failure::new(
+                "unsupported",
+                "Native dictation is available on Windows only",
+            ))
+        } else if !self.loaded.load(Ordering::SeqCst) {
+            Some(Failure::new(
+                "model_not_loaded",
+                "Load an existing Parakeet model before dictation",
+            ))
+        } else {
+            None
+        };
+        if let Some(error) = error {
+            protocol::respond(&output, json!(req.id), Err(error));
+            return;
+        }
+        if self.busy.swap(true, Ordering::SeqCst) {
+            protocol::respond(
+                &output,
+                json!(req.id),
+                Err(Failure::new(
+                    "busy",
+                    "Inference or dictation is already active",
+                )),
+            );
+            return;
+        }
+        self.dictation.begin();
+        let control = self.dictation.clone();
+        let model = self.model.clone();
+        let store = self.store.clone();
+        let busy = self.busy.clone();
+        self.jobs.retain(|job| !job.is_finished());
+        self.jobs.push(std::thread::spawn(move || {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                dictation::hold(&store, &model, &control)
+            }))
+            .unwrap_or_else(|_| {
+                Err(Failure::new(
+                    "dictation_failed",
+                    "Native dictation panicked; any recognized text remains in history",
+                ))
+            });
+            control.end();
+            busy.store(false, Ordering::SeqCst);
+            protocol::respond(&output, json!(req.id), result);
+        }));
+    }
 }
 
 fn run() -> Result<(), Failure> {
@@ -304,6 +378,7 @@ fn run() -> Result<(), Failure> {
         busy: Arc::new(AtomicBool::new(false)),
         jobs: Vec::new(),
         recovered_recordings,
+        dictation: Arc::new(dictation::Control::default()),
     };
     let output = Arc::new(Mutex::new(io::stdout()));
     let stdin = io::stdin();
@@ -339,6 +414,10 @@ fn run() -> Result<(), Failure> {
             state.inference(req, output.clone());
             continue;
         }
+        if req.op == "dictation.hold" {
+            state.start_dictation(req, output.clone());
+            continue;
+        }
         let shutdown = req.op == "shutdown";
         let result = state.dispatch(&req);
         let succeeded = result.is_ok();
@@ -347,6 +426,7 @@ fn run() -> Result<(), Failure> {
             return Ok(());
         }
     }
+    state.dictation.cancel.store(true, Ordering::SeqCst);
     if let Some(active) = state.active.take() {
         if let Err(error) = active.stop() {
             eprintln!("{}: {}", error.code, error.message);
