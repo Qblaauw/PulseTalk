@@ -31,6 +31,8 @@ fn actual_worker_protocol_without_capture_or_model_download() {
     input.write_all(&vec![b'x'; 70_000]).unwrap();
     input.write_all(b"\n").unwrap();
     assert_eq!(response(&mut output)["error"]["code"], "frame_too_large");
+    writeln!(input,"{}",json!({"v":1,"id":"disabled","op":"recordings.start","args":{"microphone":false,"systemAudio":false}})).unwrap();
+    assert_eq!(response(&mut output)["error"]["code"], "invalid_args");
     for (id, op, args) in [
         ("a", "hello", json!({})),
         ("b", "recordings.list", json!({})),
@@ -51,7 +53,10 @@ fn actual_worker_protocol_without_capture_or_model_download() {
             "a" | "f" => {
                 assert_eq!(result["result"]["recording"], false);
                 assert_eq!(result["result"]["modelLoaded"], false);
-                assert_eq!(result["result"]["capabilities"]["systemAudio"], false);
+                assert_eq!(
+                    result["result"]["capabilities"]["systemAudio"],
+                    cfg!(target_os = "windows")
+                );
             }
             "b" => assert_eq!(result["result"]["recordings"], json!([])),
             "c" => assert_eq!(result["error"]["code"], "model_not_found"),

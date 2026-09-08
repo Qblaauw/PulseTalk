@@ -12,6 +12,47 @@ pub struct Recording {
     pub audio_path: String,
     pub transcript: Option<String>,
     pub status: String,
+    #[serde(default)]
+    pub sources: Sources,
+    #[serde(default)]
+    pub devices: Devices,
+    #[serde(default)]
+    pub error: Option<CaptureError>,
+    #[serde(default)]
+    pub recovered: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Sources {
+    pub microphone: bool,
+    pub system_audio: bool,
+}
+impl Default for Sources {
+    fn default() -> Self {
+        Self {
+            microphone: true,
+            system_audio: false,
+        }
+    }
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceInfo {
+    pub name: String,
+    pub sample_rate: u32,
+    pub channels: u16,
+}
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Devices {
+    pub microphone: Option<DeviceInfo>,
+    pub system_audio: Option<DeviceInfo>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CaptureError {
+    pub code: String,
+    pub message: String,
 }
 
 #[derive(Clone)]
@@ -86,7 +127,9 @@ impl Store {
             }
             // Incomplete/invalid metadata is surfaced, never silently invented.
             if entry.path().join("recording.json").exists() {
-                records.push(self.get(&id)?);
+                let mut record = self.get(&id)?;
+                record.transcript = None;
+                records.push(record);
             }
         }
         records.sort_by(|a, b| b.started_at.cmp(&a.started_at));
@@ -103,6 +146,7 @@ impl Store {
             .map_err(|e| Failure::new("storage_error", e))?;
         Ok(())
     }
+    #[cfg(test)]
     pub fn save_audio(&self, mut record: Recording, samples: &[f32]) -> Result<Recording, Failure> {
         let folder = self.folder(&record.id)?;
         fs::create_dir_all(&folder)?;
@@ -135,6 +179,7 @@ impl Store {
         self.save_metadata(&record)?;
         Ok(record)
     }
+    #[cfg(test)]
     pub fn samples(&self, id: &str) -> Result<Vec<f32>, Failure> {
         let path = self.folder(id)?.join("audio.wav");
         self.check_file(&path)?;
@@ -161,7 +206,45 @@ impl Store {
             .map(|s| s.map_err(|e| Failure::new("invalid_audio", e)))
             .collect()
     }
-    fn check_file(&self, path: &std::path::Path) -> Result<(), Failure> {
+    pub fn transcribe_chunks(
+        &self,
+        id: &str,
+        mut transcribe: impl FnMut(Vec<f32>) -> Result<String, Failure>,
+    ) -> Result<String, Failure> {
+        let path = self.folder(id)?.join("audio.wav");
+        self.check_file(&path)?;
+        let mut reader =
+            hound::WavReader::open(path).map_err(|e| Failure::new("invalid_audio", e))?;
+        let spec = reader.spec();
+        if spec.channels != 1
+            || spec.sample_rate != 16000
+            || spec.sample_format != hound::SampleFormat::Float
+        {
+            return Err(Failure::new(
+                "invalid_audio",
+                "Expected mono 16 kHz float WAV",
+            ));
+        }
+        let mut samples = reader.samples::<f32>();
+        let mut text = String::new();
+        loop {
+            let chunk = samples
+                .by_ref()
+                .take(30 * 16000)
+                .map(|s| s.map_err(|e| Failure::new("invalid_audio", e)))
+                .collect::<Result<Vec<_>, _>>()?;
+            if chunk.is_empty() {
+                break;
+            }
+            let part = transcribe(chunk)?;
+            if !text.is_empty() {
+                text.push('\n');
+            }
+            text.push_str(part.trim());
+        }
+        Ok(text)
+    }
+    pub fn check_file(&self, path: &std::path::Path) -> Result<(), Failure> {
         if path.exists()
             && !path
                 .canonicalize()?
@@ -197,6 +280,10 @@ mod tests {
             audio_path: String::new(),
             transcript: None,
             status: "recording".into(),
+            sources: Sources::default(),
+            devices: Devices::default(),
+            error: None,
+            recovered: false,
         };
         store.save_audio(record, &vec![0.125; 16000]).unwrap();
         let reopened = Store::new(dir.path().to_path_buf()).unwrap();

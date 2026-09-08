@@ -4,6 +4,7 @@ use std::io::{self, BufRead, Write};
 use std::sync::{Arc, Mutex};
 
 pub const MAX_FRAME: usize = 64 * 1024;
+const MAX_RESPONSE: usize = 1024 * 1024;
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Request {
@@ -23,8 +24,8 @@ pub fn respond(output: &Output, id: Value, result: Result<Value, Failure>) {
         }
     };
     let mut encoded = serde_json::to_vec(&value).expect("protocol value serializes");
-    if encoded.len() + 1 > MAX_FRAME {
-        encoded = serde_json::to_vec(&json!({"v":1,"id":value["id"],"ok":false,"error":{"code":"response_too_large","message":"Response exceeds 64 KiB; request a single recording"}})).expect("protocol error serializes");
+    if encoded.len() + 1 > MAX_RESPONSE {
+        encoded = serde_json::to_vec(&json!({"v":1,"id":value["id"],"ok":false,"error":{"code":"response_too_large","message":"Response exceeds 1 MiB; request a single recording"}})).expect("protocol error serializes");
     }
     if let Ok(mut out) = output.lock() {
         let _ = out.write_all(&encoded);

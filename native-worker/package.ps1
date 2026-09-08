@@ -15,6 +15,9 @@ foreach ($artifact in $artifacts) {
 }
 Copy-Item -LiteralPath (Join-Path $workerRoot 'README.md') -Destination $packageRoot -Force
 Copy-Item -LiteralPath (Join-Path $workerRoot '../LICENSE.md') -Destination (Join-Path $packageRoot 'LICENSE.md') -Force
+& (Join-Path $workerRoot 'generate-notices.ps1')
+Copy-Item -LiteralPath (Join-Path $workerRoot 'THIRD_PARTY_NOTICES.txt') -Destination $packageRoot -Force
+$artifacts += Get-Item -LiteralPath (Join-Path $packageRoot 'LICENSE.md'),(Join-Path $packageRoot 'THIRD_PARTY_NOTICES.txt')
 $receipt = [ordered]@{
     schemaVersion = 1
     package = 'pulse-talk-worker'

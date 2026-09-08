@@ -1,11 +1,14 @@
 pub mod audio_processing;
 mod capture;
+mod journal;
 #[path = "../../frontend/src-tauri/src/parakeet_engine/model.rs"]
 mod model;
 mod protocol;
 #[path = "../../frontend/src-tauri/src/dictation/short_audio.rs"]
+#[allow(dead_code)] // Shared dictation implementation; meeting capture now streams to disk.
 mod short_audio;
 mod storage;
+mod streaming;
 // Preserve the original ShortAudioCapture import without pulling the Tauri audio tree.
 pub mod audio {
     pub use crate::audio_processing;
@@ -32,30 +35,44 @@ struct State {
     loaded: Arc<AtomicBool>,
     busy: Arc<AtomicBool>,
     jobs: Vec<std::thread::JoinHandle<()>>,
+    recovered_recordings: usize,
 }
 impl State {
     fn refresh(&mut self) {
         if let Some(result) = self.active.as_ref().and_then(|a| a.poll()) {
             self.active = None;
             match result {
-                Ok(record) => self.last_recording = Some(json!(record)),
+                Ok(record) => {
+                    self.last_capture_error = record.error.as_ref().map(|e| e.message.clone());
+                    self.last_recording = Some(summary(json!(record)));
+                }
                 Err(error) => self.last_capture_error = Some(error.message),
             }
         }
     }
     fn status(&self) -> Value {
         json!({"name":"pulse-talk-worker","version":env!("CARGO_PKG_VERSION"),"protocolVersion":1,
-            "capabilities":{"microphone":true,"systemAudio":false,"dictationDelivery":false,"parakeet":true},
+            "capabilities":{"microphone":true,"systemAudio":cfg!(target_os="windows"),"dictationDelivery":false,"parakeet":true},
             "recording":self.active.is_some(),"activeRecordingId":self.active.as_ref().map(|a|&a.id),
             "modelLoaded":self.loaded.load(Ordering::SeqCst),"inferenceBusy":self.busy.load(Ordering::SeqCst),
-            "dataDir":self.store.root,"maxRecordingSeconds":300,"lastCaptureError":self.last_capture_error,
+            "dataDir":self.store.root,"maxRecordingSeconds":null,"lastCaptureError":self.last_capture_error,
+            "activeCapture":self.active.as_ref().map(|a|a.status()),"recoveredRecordings":self.recovered_recordings,
             "lastRecording":self.last_recording})
     }
     fn dispatch(&mut self, req: &Request) -> Result<Value, Failure> {
         self.refresh();
         match req.op.as_str() {
             "hello" | "status" => Ok(self.status()),
-            "recordings.list" => Ok(json!({"recordings":self.store.list()?})),
+            "recordings.list" => {
+                let recordings = self
+                    .store
+                    .list()?
+                    .into_iter()
+                    .take(100)
+                    .map(|r| summary(json!(r)))
+                    .collect::<Vec<_>>();
+                Ok(json!({"recordings":recordings}))
+            }
             "recordings.get" => Ok(json!(self.store.get(protocol::text(&req.args, "id")?)?)),
             "recordings.open" => {
                 let record = self.store.get(protocol::text(&req.args, "id")?)?;
@@ -91,14 +108,28 @@ impl State {
                         "Title must contain 1–200 bytes",
                     ));
                 }
-                if req.args.get("systemAudio").and_then(Value::as_bool) == Some(true) {
-                    return Err(Failure::new(
-                        "unsupported",
-                        "System audio is not implemented in this worker slice",
-                    ));
-                }
+                let option = |key: &str, default: bool| -> Result<bool, Failure> {
+                    match req.args.get(key) {
+                        None => Ok(default),
+                        Some(Value::Bool(value)) => Ok(*value),
+                        _ => Err(Failure::new(
+                            "invalid_args",
+                            format!("{key} must be boolean"),
+                        )),
+                    }
+                };
+                let sources = storage::Sources {
+                    microphone: option("microphone", true)?,
+                    system_audio: option("systemAudio", false)?,
+                };
                 let (capture, record) =
-                    capture::Capture::start(self.store.clone(), title.to_owned())?;
+                    match capture::Capture::start(self.store.clone(), title.to_owned(), sources) {
+                        Ok(result) => result,
+                        Err(error) => {
+                            self.last_capture_error = Some(error.message.clone());
+                            return Err(error);
+                        }
+                    };
                 self.active = Some(capture);
                 self.last_capture_error = None;
                 self.last_recording = None;
@@ -107,7 +138,8 @@ impl State {
             "recordings.stop" => {
                 if let Some(active) = self.active.take() {
                     let record = active.stop()?;
-                    self.last_recording = Some(json!(record));
+                    self.last_capture_error = record.error.as_ref().map(|e| e.message.clone());
+                    self.last_recording = Some(summary(json!(record)));
                     Ok(json!(record))
                 } else if let Some(record) = &self.last_recording {
                     Ok(record.clone())
@@ -137,7 +169,8 @@ impl State {
             "shutdown" => {
                 if let Some(active) = self.active.take() {
                     let record = active.stop()?;
-                    self.last_recording = Some(json!(record));
+                    self.last_capture_error = record.error.as_ref().map(|e| e.message.clone());
+                    self.last_recording = Some(summary(json!(record)));
                 }
                 for job in self.jobs.drain(..) {
                     let _ = job.join();
@@ -198,15 +231,24 @@ impl State {
                         }
                         let id = protocol::text(&req.args, "id")?;
                         let mut record = store.get(id)?;
-                        let samples = store.samples(id)?;
-                        let text = model
+                        if record.status == "recording" {
+                            return Err(Failure::new(
+                                "busy",
+                                "Stop the recording before transcription",
+                            ));
+                        }
+                        let mut model_guard = model
                             .lock()
-                            .map_err(|_| Failure::new("internal", "Model lock unavailable"))?
+                            .map_err(|_| Failure::new("internal", "Model lock unavailable"))?;
+                        let engine = model_guard
                             .as_mut()
-                            .ok_or_else(|| Failure::new("model_not_loaded", "No model loaded"))?
-                            .transcribe_samples(samples)
-                            .map_err(|e| Failure::new("transcription_failed", e))?
-                            .text;
+                            .ok_or_else(|| Failure::new("model_not_loaded", "No model loaded"))?;
+                        let text = store.transcribe_chunks(id, |samples| {
+                            engine
+                                .transcribe_samples(samples)
+                                .map(|r| r.text)
+                                .map_err(|e| Failure::new("transcription_failed", e))
+                        })?;
                         record.transcript = Some(text);
                         record.status = "transcribed".into();
                         store.save_metadata(&record)?;
@@ -241,6 +283,17 @@ fn run() -> Result<(), Failure> {
         return Err(Failure::new("invalid_args", "Unexpected arguments"));
     }
     let store = Store::new(root.into())?;
+    // Recovery must not rewrite another live worker's recording. Hold this OS lock until exit.
+    let worker_lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(store.root.join("worker.lock"))?;
+    worker_lock
+        .try_lock()
+        .map_err(|e| Failure::new("already_running", e))?;
+    let recovered_recordings = journal::recover_interrupted(&store)?;
     let mut state = State {
         store,
         active: None,
@@ -250,6 +303,7 @@ fn run() -> Result<(), Failure> {
         loaded: Arc::new(AtomicBool::new(false)),
         busy: Arc::new(AtomicBool::new(false)),
         jobs: Vec::new(),
+        recovered_recordings,
     };
     let output = Arc::new(Mutex::new(io::stdout()));
     let stdin = io::stdin();
@@ -308,4 +362,11 @@ fn main() {
         eprintln!("{}: {}", error.code, error.message);
         std::process::exit(2);
     }
+}
+
+fn summary(mut value: Value) -> Value {
+    if let Some(object) = value.as_object_mut() {
+        object.insert("transcript".into(), Value::Null);
+    }
+    value
 }
