@@ -9,7 +9,7 @@ $notices = New-Object System.Text.StringBuilder
 [void]$notices.AppendLine('DirectML 1.15.4 binary license: https://www.nuget.org/packages/Microsoft.AI.DirectML/1.15.4/License')
 foreach ($file in (Get-ChildItem -LiteralPath (Join-Path $workerRoot 'notices') -Filter '*.txt' | Sort-Object Name)) {
     [void]$notices.AppendLine("`n===== $($file.Name) =====")
-    [void]$notices.AppendLine((Get-Content -LiteralPath $file.FullName -Raw))
+    [void]$notices.AppendLine((Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8))
 }
 foreach ($package in ($metadata.packages | Where-Object { $_.name -ne 'pulse-talk-worker' } | Sort-Object name,version)) {
     [void]$notices.AppendLine("`n===== Rust crate $($package.name) $($package.version) =====")
@@ -25,7 +25,7 @@ foreach ($package in ($metadata.packages | Where-Object { $_.name -ne 'pulse-tal
     }
     foreach ($file in ($licenseFiles | Sort-Object FullName -Unique)) {
         [void]$notices.AppendLine("--- $($file.Name) ---")
-        [void]$notices.AppendLine((Get-Content -LiteralPath $file.FullName -Raw))
+        [void]$notices.AppendLine((Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8))
     }
     if ($licenseFiles.Count -eq 0) { throw "No license text found for $($package.name) $($package.version)" }
 }
