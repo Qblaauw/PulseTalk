@@ -182,6 +182,15 @@ impl SourceResampler {
         }
         Ok(())
     }
+    /// Call before draining the mixer to `until`. Loopback sends no callbacks during silence, so
+    /// a source that stopped must release its tail now; later it would land behind the cursor.
+    pub fn flush_idle(&mut self, until: u64, mixer: &mut Mixer) -> Result<(), Failure> {
+        if self.initialized && self.origin + (self.total_output as i64) < until as i64 {
+            self.finish(mixer)?;
+            *self = Self::new(self.source, self.rate)?;
+        }
+        Ok(())
+    }
     fn emit(&mut self, samples: &[f32], mixer: &mut Mixer) -> Result<(), Failure> {
         // Pinned SincFixedIn emits a shorter first block for lookahead, not prepended silence.
         // Subtracting output_delay here would cut actual audio off both ends.
@@ -201,11 +210,14 @@ impl SourceResampler {
             return Ok(());
         }
         let input = self.pending.drain(..).collect::<Vec<_>>();
-        let output = self
-            .resampler
-            .process_partial(Some(&[input]), None)
-            .map_err(|e| Failure::new("resample_failed", e))?;
-        self.emit(&output[0], mixer)?;
+        // Rubato rejects an empty final chunk; the loop below still flushes its tail.
+        if !input.is_empty() {
+            let output = self
+                .resampler
+                .process_partial(Some(&[input]), None)
+                .map_err(|e| Failure::new("resample_failed", e))?;
+            self.emit(&output[0], mixer)?;
+        }
         let expected = (self.total_input as f64 * RATE as f64 / self.rate as f64).round() as u64;
         while self.total_output < expected {
             let output = self
@@ -326,5 +338,59 @@ mod tests {
             .unwrap();
         assert!(tail[..800].iter().all(|v| *v == 0.));
         assert!(tail[1000..1400].iter().all(|v| (*v - 0.4).abs() < 0.005));
+    }
+    #[test]
+    fn system_audio_resuming_after_silence_is_not_late() {
+        let mut mixer = Mixer::new();
+        let mut system = SourceResampler::new(Source::System, 48000).unwrap();
+        let mut out = vec![];
+        // Loopback delivers no callbacks while nothing plays: 100 ms, two idle seconds, 100 ms.
+        for tick in 0..250_i64 {
+            if !(10..210).contains(&tick) && tick < 220 {
+                system
+                    .push(
+                        Block {
+                            source: Source::System,
+                            at: tick * 160,
+                            rate: 48000,
+                            samples: vec![0.4; 480],
+                        },
+                        &mut mixer,
+                    )
+                    .unwrap();
+            }
+            let safe = ((tick + 1) as u64 * 160).saturating_sub(HOLDBACK);
+            system.flush_idle(safe, &mut mixer).unwrap();
+            mixer
+                .drain(safe, |v| {
+                    out.extend_from_slice(v);
+                    Ok(())
+                })
+                .unwrap();
+        }
+        assert_eq!(mixer.late_samples, 0);
+        assert!(out[1500..1590].iter().any(|v| v.abs() > 0.05));
+        assert!(out[1700..30000].iter().all(|v| *v == 0.));
+    }
+    #[test]
+    fn finish_succeeds_when_input_ends_on_a_chunk_boundary() {
+        let mut mixer = Mixer::new();
+        let mut mic = SourceResampler::new(Source::Microphone, 48000).unwrap();
+        // 32 * 480 == 15 * 1024, so nothing is pending when the gap or stop arrives.
+        for i in 0..32 {
+            mic.push(
+                Block {
+                    source: Source::Microphone,
+                    at: i * 160,
+                    rate: 48000,
+                    samples: vec![0.2; 480],
+                },
+                &mut mixer,
+            )
+            .unwrap();
+        }
+        assert!(mic.pending.is_empty());
+        mic.finish(&mut mixer).unwrap();
+        assert!(mic.total_output >= 32 * 160);
     }
 }

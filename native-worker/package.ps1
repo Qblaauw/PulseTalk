@@ -8,7 +8,10 @@ if (-not $SkipBuild) {
 $releaseRoot = Join-Path $workerRoot 'target/release'
 $packageRoot = Join-Path $workerRoot 'dist/windows-x64'
 New-Item -ItemType Directory -Force -Path $packageRoot | Out-Null
-$artifacts = @((Get-Item -LiteralPath (Join-Path $releaseRoot 'pulse-talk-worker.exe'))) + @(Get-ChildItem -LiteralPath $releaseRoot -Filter '*.dll')
+# Newer Cargo layouts leave ort's DLL in release/build instead of beside the executable.
+$directMl = @('DirectML.dll', 'build/DirectML.dll') | ForEach-Object { Join-Path $releaseRoot $_ } | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+if (-not $directMl) { throw 'DirectML.dll is missing from the release build' }
+$artifacts = @((Get-Item -LiteralPath (Join-Path $releaseRoot 'pulse-talk-worker.exe'))) + @(Get-Item -LiteralPath $directMl)
 foreach ($artifact in $artifacts) {
     # Cargo DLLs may link into a download cache; package real bytes.
     [System.IO.File]::WriteAllBytes((Join-Path $packageRoot $artifact.Name), [System.IO.File]::ReadAllBytes($artifact.FullName))

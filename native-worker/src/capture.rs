@@ -50,29 +50,29 @@ impl Metrics {
     }
 }
 
-/// WASAPI StreamInstant values are shared QPC timestamps (CPAL 0.15.3 stream.rs).
+/// WASAPI capture instants are shared QPC timestamps (CPAL 0.15.3 stream.rs).
 /// One shared anchor maps both devices to the recording's monotonic timeline.
+/// Never anchor on `timestamp.callback`: CPAL reads it from IAudioClock, which reports 0 until
+/// that stream's clock starts, so the first block would place all later audio days ahead.
 struct Clock {
     origin: Instant,
     anchor: Mutex<Option<(cpal::StreamInstant, i64)>>,
 }
 impl Clock {
-    fn at(&self, info: &cpal::InputCallbackInfo) -> i64 {
-        let timestamp = info.timestamp();
+    /// Timeline position of a block's first sample; `duration` is the length of the block.
+    fn at(&self, info: &cpal::InputCallbackInfo, duration: Duration) -> i64 {
+        let capture = info.timestamp().capture;
         let mut anchor = self.anchor.lock().unwrap_or_else(|e| e.into_inner());
         let (base, position) = *anchor.get_or_insert_with(|| {
-            (
-                timestamp.callback,
-                (self.origin.elapsed().as_secs_f64() * RATE as f64).round() as i64,
-            )
+            let start = self.origin.elapsed().as_secs_f64() - duration.as_secs_f64();
+            (capture, (start * RATE as f64).round() as i64)
         });
-        let delta = timestamp
-            .capture
+        let delta = capture
             .duration_since(&base)
             .map(|d| d.as_secs_f64())
             .unwrap_or_else(|| {
                 -base
-                    .duration_since(&timestamp.capture)
+                    .duration_since(&capture)
                     .unwrap_or_default()
                     .as_secs_f64()
             });
@@ -291,7 +291,13 @@ fn run_capture(
         // A 500 ms holdback absorbs callback jitter and resampler filter delay.
         let safe = until.saturating_sub(HOLDBACK) / crate::streaming::WINDOW as u64
             * crate::streaming::WINDOW as u64;
-        if let Err(error) = mixer.drain(safe, |samples| journal.write(samples)) {
+        let flushed = [&mut mic, &mut system]
+            .into_iter()
+            .flatten()
+            .try_for_each(|source| source.flush_idle(safe, &mut mixer));
+        if let Err(error) =
+            flushed.and_then(|()| mixer.drain(safe, |samples| journal.write(samples)))
+        {
             metrics.fail(error.code, error.message);
             break;
         }
@@ -425,7 +431,8 @@ where
                     );
                     return;
                 }
-                let at = clock.at(info);
+                let frames = data.len() / channels as usize;
+                let at = clock.at(info, Duration::from_secs_f64(frames as f64 / rate as f64));
                 if matches!(source, Source::Microphone) {
                     metrics
                         .last_mic_ms

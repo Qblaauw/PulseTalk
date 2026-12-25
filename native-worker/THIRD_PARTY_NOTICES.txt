@@ -129,7 +129,7 @@ Intel Simplified Software License (Version April 2018)
 
 Copyright (c) 2018 Intel Corporation.
 
-Use and Redistribution.  You may use and redistribute the software (the “Software”), without modification,
+Use and Redistribution.  You may use and redistribute the software (the â€œSoftwareâ€), without modification,
 provided the following conditions are met:
 
 * Redistributions must reproduce the above copyright notice and the following terms of use in the Software
@@ -141,11 +141,11 @@ derived from this Software without specific prior written permission.
 * No reverse engineering, decompilation, or disassembly of this Software is permitted.
 
 Limited patent license.  Intel grants you a world-wide, royalty-free, non-exclusive license under patents it now
-or hereafter owns or controls to make, have made, use, import, offer to sell and sell (“Utilize”) this Software,
+or hereafter owns or controls to make, have made, use, import, offer to sell and sell (â€œUtilizeâ€) this Software,
 but solely to the extent that any such patent is necessary to Utilize the Software alone. The patent license
 shall not apply to any combinations which include this software.  No hardware per se is licensed hereunder.
 
-Third party and other Intel programs.  “Third Party Programs” are the files listed in the “third-party-programs.txt”
+Third party and other Intel programs.  â€œThird Party Programsâ€ are the files listed in the â€œthird-party-programs.txtâ€
 text file that is included with the Software and may include Intel programs under separate license terms.
 Third Party Programs, even if included with the distribution of the Materials, are governed by
 separate license terms and those license terms solely govern your use of those programs.
@@ -155,7 +155,7 @@ INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY, FITNES
 FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT ARE DISCLAIMED. THIS SOFTWARE IS
 NOT INTENDED FOR USE IN SYSTEMS OR APPLICATIONS WHERE FAILURE OF THE SOFTWARE
 MAY CAUSE PERSONAL INJURY OR DEATH AND YOU AGREE THAT YOU ARE FULLY RESPONSIBLE FOR ANY
-CLAIMS, COSTS, DAMAGES, EXPENSES, AND ATTORNEYS’ FEES ARISING OUT OF ANY SUCH USE,
+CLAIMS, COSTS, DAMAGES, EXPENSES, AND ATTORNEYSâ€™ FEES ARISING OUT OF ANY SUCH USE,
 EVEN IF ANY CLAIM ALLEGES THAT INTEL WAS NEGLIGENT REGARDING THE DESIGN OR MANUFACTURE OF
 THE MATERIALS.
 
@@ -175,7 +175,7 @@ Termination. Intel may terminate your right to use the Software in the event of 
 and you fail to cure the breach within a reasonable period of time.
 
 Feedback.  Should you provide Intel with comments, modifications, corrections, enhancements or other input
-(“Feedback”) related to the Software Intel will be free to use, disclose, reproduce, license or otherwise
+(â€œFeedbackâ€) related to the Software Intel will be free to use, disclose, reproduce, license or otherwise
 distribute or exploit the Feedback in its sole discretion without any obligations or restrictions of any kind,
 including without limitation, intellectual property rights or licensing obligations.
 
@@ -1408,7 +1408,7 @@ Redistribution and use in source and binary forms, with or without modification,
     Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
     Neither the name of the NumPy Developers nor the names of any contributors may be used to endorse or promote products derived from this software without specific prior written permission.
 
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS “AS IS” AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS â€œAS ISâ€ AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 _____
 
@@ -1875,7 +1875,7 @@ Ray Glover <ray.glover@uk.ibm.com>
 Robert Guo <robert.guo@mongodb.com>
 Roman Lebedev <lebedev.ri@gmail.com>
 Shuo Chen <chenshuo@chenshuo.com>
-Tobias Ulvgård <tobias.ulvgard@dirac.se>
+Tobias UlvgÃ¥rd <tobias.ulvgard@dirac.se>
 Tom Madams <tom.ej.madams@gmail.com> <tmadams@google.com>
 Yixuan Qiu <yixuanq@gmail.com>
 Yusuke Suzuki <utatane.tea@gmail.com>
@@ -2309,7 +2309,7 @@ _____
 
 Scikit-learn
 
-Copyright (c) 2007–2018 The scikit-learn developers.
+Copyright (c) 2007â€“2018 The scikit-learn developers.
 All rights reserved.
 
 
@@ -4488,7 +4488,7 @@ Redistribution and use in source and binary forms, with or without modification,
 3.  Neither the name of the copyright holder(s) nor the names of any contributors may be used to endorse or promote products derived from this software without specific prior written permission.
 
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
-© 2021 GitHub, Inc.
+Â© 2021 GitHub, Inc.
 
 _____
 
@@ -4851,12 +4851,12 @@ _____
 
 The Python Imaging Library (PIL) is
 
-    Copyright © 1997-2011 by Secret Labs AB
-    Copyright © 1995-2011 by Fredrik Lundh
+    Copyright Â© 1997-2011 by Secret Labs AB
+    Copyright Â© 1995-2011 by Fredrik Lundh
 
 Pillow is the friendly PIL fork. It is
 
-    Copyright © 2010-2023 by Alex Clark and contributors
+    Copyright Â© 2010-2023 by Alex Clark and contributors
 
 Like PIL, Pillow is licensed under the open source HPND License:
 
@@ -5637,7 +5637,7 @@ https://github.com/tensorflow/tfjs
    See the License for the specific language governing permissions and
    limitations under the License.
 
-——
+â€”â€”
 
 curl/curl
 
@@ -10406,7 +10406,7 @@ Source: https://github.com/fizyk20/generic-array.git
 --- LICENSE ---
 The MIT License (MIT)
 
-Copyright (c) 2015 Bartłomiej Kamiński
+Copyright (c) 2015 BartÅ‚omiej KamiÅ„ski
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -21076,7 +21076,7 @@ UNICODE LICENSE V3
 
 COPYRIGHT AND PERMISSION NOTICE
 
-Copyright © 1991-2023 Unicode, Inc.
+Copyright Â© 1991-2023 Unicode, Inc.
 
 NOTICE TO USER: Carefully read the following legal agreement. BY
 DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
